@@ -104,11 +104,15 @@ CHART_BARS = 24
 # Hourly entries kept from the provider: the longest chart and the hour that closes it.
 HOURLY_FORECAST_HOURS = max(CHART_HOURS_CHOICES) + 1
 
-# Hazard flags over the agenda's hourly chart. Hours of one hazard this close together
-# are drawn as a single flag.
-CHART_FLAG_GAP_HOURS = 2
-# Gusts at or above this are flagged, in each wind unit.
-FLAG_GUST = {"mph": 30, "km/h": 50, "m/s": 13}
+# The agenda's hourly chart is marked every this many hours of the clock: midnight, 06:00,
+# 12:00 and 18:00.
+CHART_SLICE_HOURS = 6
+# Hazard flags under the agenda's hourly chart. Hours of one hazard with no more than this
+# many clear hours between them are drawn as a single flag.
+CHART_FLAG_GAP_HOURS = 4
+# Gusts at or above this are flagged, in each wind unit. The three are the same strength of
+# wind, 60 km/h, to the nearest round figure in each unit.
+FLAG_GUST = {"mph": 35, "km/h": 60, "m/s": 17}
 # A feels-like temperature at or above this is flagged, in each unit system.
 FLAG_HEAT = {"imperial": 95, "metric": 35, "standard": 308}
 # A temperature at or below this is flagged as freezing.
@@ -401,9 +405,9 @@ class Weather(BasePlugin):
         chart_step = chart_hours // CHART_BARS
         hourly = template_params.get("hourly_forecast", [])
         template_params["hourly_chart"] = self._chart_points(hourly, chart_step)
-        # For the agenda's chart: the hours between its points, its midnights and the hazards over its span.
+        # For the agenda's chart: the hours between its points, its six-hour marks and the hazards over its span.
         template_params["chart_step"] = chart_step
-        template_params["chart_midnights"] = self._chart_midnights(hourly[:chart_hours])
+        template_params["chart_slices"] = self._chart_slices(hourly[:chart_hours])
         # Up to and including the hour that closes the chart, so a peak named at its last point is flagged too.
         template_params["chart_flags"] = self._chart_flags(hourly[:chart_hours + 1], units, wind_unit)
 
@@ -490,16 +494,18 @@ class Weather(BasePlugin):
         return points
 
     @staticmethod
-    def _chart_midnights(hourly):
-        """The midnights inside the hourly chart: {"at", "day"} for each.
+    def _chart_slices(hourly):
+        """The six-hour marks inside the hourly chart: {"at", "hour", "label"} for each.
 
-        `hourly` is one entry per hour of the chart. `at` counts hours from now, and
-        `day` names the day that starts there. A chart that starts at midnight has no
-        rule for it: the rule marks a day that begins partway along.
+        `hourly` is one entry per hour of the chart. `at` counts hours from now and `hour`
+        is the hour of the clock: 0, 6, 12 or 18. Midnight is labelled with the day that
+        starts there, the others with their time as the display's clock writes it. A chart
+        that starts on a mark has none for it: a mark shows a point partway along.
         """
         return [
-            {"at": i, "day": hour.get("day", "")}
-            for i, hour in enumerate(hourly) if i > 0 and hour.get("hour") == 0
+            {"at": i, "hour": hour["hour"], "label": hour.get("day" if hour["hour"] == 0 else "time", "")}
+            for i, hour in enumerate(hourly)
+            if i > 0 and isinstance(hour.get("hour"), int) and hour["hour"] % CHART_SLICE_HOURS == 0
         ]
 
     @staticmethod
@@ -509,7 +515,7 @@ class Weather(BasePlugin):
         `hourly` is one entry per hour of the chart, the hour that closes it included.
         A flag is {"kind", "label", "start", "end"}: it runs from hour `start` to hour
         `end`, counted from now, so one that holds the closing hour ends an hour past the chart.
-        Hours of one hazard no more than CHART_FLAG_GAP_HOURS apart share a flag.
+        Hours of one hazard with no more than CHART_FLAG_GAP_HOURS clear hours between them share a flag.
         Temperatures are judged as the chart shows them, in whole degrees.
         """
         def reading(hour, key):

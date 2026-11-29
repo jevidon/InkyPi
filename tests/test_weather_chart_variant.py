@@ -1,4 +1,4 @@
-"""The agenda's hourly chart variant: hazard flags and the fields they need."""
+"""The agenda's hourly chart variant: its six-hour marks, hazard flags and the fields they need."""
 import os
 import sys
 from datetime import datetime, timedelta
@@ -83,26 +83,51 @@ class TestHourlyFlagReadings:
         assert [h["fog"] for h in hourly] == [True, True, False]
 
 
-class TestChartMidnights:
+class TestChartSlices:
 
     def test_parsed_hours_carry_their_clock_hour(self):
         hourly = _hours(_open_meteo_hourly(26, start="2026-11-27T22:00"))
 
         assert [h["hour"] for h in hourly[:4]] == [22, 23, 0, 1]
 
-    def test_each_midnight_names_the_day_it_starts(self):
+    def test_every_sixth_hour_of_the_clock_is_marked(self):
         hourly = _hours(_open_meteo_hourly(60, start="2026-11-27T22:00"))
 
-        assert Weather._chart_midnights(hourly[:48]) == [{"at": 2, "day": "Sat"}, {"at": 26, "day": "Sun"}]
+        marks = Weather._chart_slices(hourly[:48])
 
-    def test_a_chart_that_starts_at_midnight_has_no_rule_there(self):
+        assert [(m["at"], m["hour"]) for m in marks] == [
+            (2, 0), (8, 6), (14, 12), (20, 18), (26, 0), (32, 6), (38, 12), (44, 18),
+        ]
+
+    def test_midnight_names_the_day_it_starts_and_the_others_their_time(self):
+        hourly = _hours(_open_meteo_hourly(60, start="2026-11-27T22:00"))
+
+        assert [m["label"] for m in Weather._chart_slices(hourly[:24])] == ["Sat", "6 AM", "12 PM", "6 PM"]
+
+    def test_times_follow_the_24_hour_clock(self):
+        plugin = _plugin()
+        with patch.object(plugin, "_open_meteo_hourly_start_index", return_value=0):
+            hourly = plugin._parse_open_meteo_hourly(
+                _open_meteo_hourly(30, start="2026-11-27T22:00"), "metric", TZ, "24h", [], [])
+
+        assert [m["label"] for m in Weather._chart_slices(hourly[:24])] == ["Sat", "06:00", "12:00", "18:00"]
+
+    def test_a_chart_that_starts_on_a_mark_has_none_there(self):
         hourly = _hours(_open_meteo_hourly(30, start="2026-11-28T00:00"))
 
-        assert Weather._chart_midnights(hourly[:24]) == []
+        assert [m["hour"] for m in Weather._chart_slices(hourly[:24])] == [6, 12, 18]
 
-    def test_the_chart_gets_its_midnights(self):
+    def test_hours_without_a_clock_hour_are_not_marked(self):
+        assert Weather._chart_slices([{"day": "Sat"}, {"day": "Sat"}]) == []
+
+    def test_the_chart_gets_its_marks(self):
         # The made-up data starts at midnight and hour 40 is "now": 4 PM the next day.
-        assert _template_params(40)["chart_midnights"] == [{"at": 8, "day": "Sat"}]
+        marks = _template_params(40)["chart_slices"]
+
+        assert marks == [
+            {"at": 2, "hour": 18, "label": "6 PM"}, {"at": 8, "hour": 0, "label": "Sat"},
+            {"at": 14, "hour": 6, "label": "6 AM"}, {"at": 20, "hour": 12, "label": "12 PM"},
+        ]
 
 
 class TestChartFlags:
@@ -111,24 +136,24 @@ class TestChartFlags:
         assert Weather._chart_flags([_hour()] * 24, "imperial", "mph") == []
 
     def test_a_flag_covers_the_hours_it_holds_counted_from_now(self):
-        hourly = [_hour()] * 3 + [_hour(wind_gust=31)] * 4 + [_hour()] * 5
+        hourly = [_hour()] * 3 + [_hour(wind_gust=36)] * 4 + [_hour()] * 5
 
         assert Weather._chart_flags(hourly, "imperial", "mph") == [
-            {"kind": "gust", "label": "Gusts 30+ mph", "start": 3, "end": 7},
+            {"kind": "gust", "label": "Gusts 35+ mph", "start": 3, "end": 7},
         ]
 
     def test_hours_a_short_gap_apart_share_a_flag(self):
-        hourly = [_hour(fog=True), _hour(), _hour(), _hour(fog=True)]
+        hourly = [_hour(fog=True)] + [_hour()] * 4 + [_hour(fog=True)]
 
-        assert [(f["start"], f["end"]) for f in Weather._chart_flags(hourly, "imperial", "mph")] == [(0, 4)]
+        assert [(f["start"], f["end"]) for f in Weather._chart_flags(hourly, "imperial", "mph")] == [(0, 6)]
 
     def test_hours_a_long_gap_apart_get_a_flag_each(self):
-        hourly = [_hour(fog=True), _hour(), _hour(), _hour(), _hour(fog=True)]
+        hourly = [_hour(fog=True)] + [_hour()] * 5 + [_hour(fog=True)]
 
-        assert [(f["start"], f["end"]) for f in Weather._chart_flags(hourly, "imperial", "mph")] == [(0, 1), (4, 5)]
+        assert [(f["start"], f["end"]) for f in Weather._chart_flags(hourly, "imperial", "mph")] == [(0, 1), (6, 7)]
 
     @pytest.mark.parametrize("wind_unit, gust, label", [
-        ("mph", 30, "Gusts 30+ mph"), ("km/h", 50, "Gusts 50+ kph"), ("m/s", 13, "Gusts 13+ m/s"),
+        ("mph", 35, "Gusts 35+ mph"), ("km/h", 60, "Gusts 60+ kph"), ("m/s", 17, "Gusts 17+ m/s"),
     ])
     def test_the_gust_limit_follows_the_wind_unit(self, wind_unit, gust, label):
         flags = Weather._chart_flags([_hour(wind_gust=gust - 1), _hour(wind_gust=gust)], "imperial", wind_unit)
@@ -226,7 +251,7 @@ class TestChartParams:
     def test_the_chart_gets_the_hazards_over_its_span(self):
         params = _template_params(40)
 
-        assert params["chart_flags"] == [{"kind": "gust", "label": "Gusts 30+ mph", "start": 4, "end": 5}]
+        assert params["chart_flags"] == [{"kind": "gust", "label": "Gusts 35+ mph", "start": 4, "end": 5}]
 
     def test_a_hazard_in_the_hour_that_closes_the_chart_is_flagged(self):
         # The chart's last point is that hour, and its peak gust is written there.

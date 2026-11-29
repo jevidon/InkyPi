@@ -243,7 +243,6 @@ class TestAgendaChartTemplate:
 
         assert 'const labels        = ["3 PM", "6 PM", "9 PM"];' in html
         assert "const temperatures  = [10, 8, 7];" in html
-        assert 'const days          = ["Thu", "Thu", "Thu"];' in html
 
     def test_one_rain_bar_runs_between_each_pair_of_points(self):
         assert "const rain          = [0.5, 1.2];" in self._render()

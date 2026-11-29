@@ -724,7 +724,7 @@ class Weather(BasePlugin):
         days = []
         for i in range(agenda_days):
             target_date = today + timedelta(days=i)
-            label = target_date.strftime("%a %-m/%-d").upper()
+            label = target_date.strftime("%a %-m/%-d")
             date_iso = target_date.isoformat()
 
             day_events = []

@@ -435,6 +435,19 @@ class TestLayouts:
         assert off["updated_at_text"] == ""
 
 
+class TestAgendaDayNames:
+
+    def test_each_card_names_its_day_in_sentence_case(self):
+        tz = pytz.timezone("America/New_York")
+        today = datetime.now(tz).date()
+
+        days = Weather({"id": "weather"})._group_events_by_day([], tz, "12h", 2)
+
+        # "Mon 11/30", not "MON 11/30".
+        assert [d["label"] for d in days] == [(today + timedelta(days=i)).strftime("%a %-m/%-d") for i in range(2)]
+        assert all(d["label"][:3].istitle() for d in days)
+
+
 def _open_meteo_wind_param(apis):
     url = apis.called("/v1/forecast")[0]
     return url.split("wind_speed_unit=")[1].split("&")[0]

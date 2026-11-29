@@ -302,8 +302,7 @@
   font-size: min(2.4dvh, 2.4vw);
   font-weight: bold;
   text-align: left;
-  text-transform: uppercase;
-  /* Tight tracking so the widest labels (e.g. "MON 12/30") leave room for
+  /* Tight tracking so the widest labels (e.g. "Mon 12/30") leave room for
      the high/low temps beside them. */
   letter-spacing: -0.03em;
   word-spacing: -0.12em;

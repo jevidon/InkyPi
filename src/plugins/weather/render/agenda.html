@@ -471,7 +471,6 @@ document.addEventListener("DOMContentLoaded", function () {
             tooltip: { enabled: false },
             // Annotations registered for the hourly chart below do not belong on these.
             hourlyOverlay: false,
-            chartIcons: false,
           },
           elements: { line: { borderJoinStyle: 'round' } }
         },
@@ -499,7 +498,6 @@ document.addEventListener("DOMContentLoaded", function () {
   const uvIndex       = [{% for h in hourly_chart %}{{ h.uv_index or 0 }}{% if not loop.last %}, {% endif %}{% endfor %}];
   const windRaw       = [{% for h in hourly_chart %}{{ h.wind_speed if h.wind_speed is number else 'null' }}{% if not loop.last %}, {% endif %}{% endfor %}];
   const gustRaw       = [{% for h in hourly_chart %}{{ h.wind_gust if h.wind_gust is number else 'null' }}{% if not loop.last %}, {% endif %}{% endfor %}];
-  const iconPaths     = [{% for h in hourly_chart %}"{{ h.icon | replace('\\', '/') }}"{% if not loop.last %}, {% endif %}{% endfor %}];
   // The six-hour marks inside the span: {at, hour, label}. `at` is in hours from now, `hour` is
   // 0, 6, 12 or 18, and the label is the new day's name at midnight and the time at the others.
   const slices        = {{ (chart_slices or []) | tojson }};
@@ -508,9 +506,6 @@ document.addEventListener("DOMContentLoaded", function () {
   const stepHours     = {{ chart_step or 1 }};
   const last          = labels.length - 1;
   if (last < 1) return;
-  // A weather icon goes over every other point, but not the two ends, where it would be cut
-  // off. That is every 2, 4 or 6 hours.
-  const isMarked      = i => i > 0 && i < last && i % 2 === 0;
   const units         = document.getElementById('units-container').dataset.units;
   const isImperial    = units === "imperial";
   const rainUnit      = isImperial ? "in" : "mm";
@@ -518,18 +513,16 @@ document.addEventListener("DOMContentLoaded", function () {
   const degree        = units !== "standard" ? "°" : "";
   const ink           = "{{ plugin_settings.textColor }}" || '#000000';
   const paper         = "{{ plugin_settings.backgroundColor }}" || '#ffffff';
-  const showIcons     = {{ 'true' if plugin_settings.displayGraphIcons == "true" else 'false' }};
   const showRain      = {{ 'true' if plugin_settings.displayRain == "true" else 'false' }};
   const isNum         = v => typeof v === 'number';
 
-  // Room around the plot. The weather icons sit in a strip above it and the hazard flags in rows
-  // under its floor, down to the chart's bottom edge. The temperature line keeps clear of the
-  // plot's top and bottom so its highs and lows can be written beside it.
+  // Room around the plot. The hazard flags sit in rows under its floor, down to the chart's
+  // bottom edge. The temperature line keeps clear of the plot's top and bottom so its highs and
+  // lows can be written beside it. The chart carries no weather icons: the day cards have them.
   const FLAG_H = 24, FLAG_GAP = 5, FLAG_TOP = 6, FLAG_TEXT = 17, FLAG_ROWS_MAX = 3;
   const TOP_ROOM = 32, BOTTOM_ROOM = 26;
   const flagsHeight = rows => rows ? FLAG_TOP + rows * (FLAG_H + FLAG_GAP) - FLAG_GAP : 0;
-  const ICON_TOP = 4, ICON_SIZE = 31;
-  const roomAbove = showIcons ? ICON_TOP + ICON_SIZE + 4 : 12;
+  const roomAbove = 12;
   const roomBelow = rows => flagsHeight(rows) + 2;
   // The shading after each midnight: this strong at the line, and gone this many pixels on.
   const SHADE_STRENGTH = 0.12, SHADE_REACH = 60;
@@ -816,30 +809,6 @@ document.addEventListener("DOMContentLoaded", function () {
       ctx.restore();
     }
   });
-
-  // One image per weather icon, loaded once. An icon is drawn only when the whole chart is drawn,
-  // and the chart is drawn again as each one arrives. Nothing is painted from a load callback:
-  // a callback left over from an earlier layout would put its icon where that layout had it.
-  const iconImages = iconPaths.map((path, i) => {
-    if (!showIcons || !isMarked(i)) return null;
-    const img = new Image();
-    img.onload = () => chart.draw();
-    img.src = path;
-    return img;
-  });
-  if (showIcons) {
-    Chart.register({
-      id: 'chartIcons',
-      afterDatasetsDraw(chart) {
-        const { ctx } = chart;
-        // In the strip above the plot, each over its own hour.
-        chart.getDatasetMeta(0).data.forEach((point, i) => {
-          const img = iconImages[i];
-          if (img && img.complete && img.naturalWidth) ctx.drawImage(img, point.x - ICON_SIZE / 2, ICON_TOP, ICON_SIZE, ICON_SIZE);
-        });
-      }
-    });
-  }
 
   const chart = new Chart(ctx, {
     type: 'line',

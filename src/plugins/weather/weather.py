@@ -499,11 +499,17 @@ class Weather(BasePlugin):
 
         `hourly` is one entry per hour of the chart. `at` counts hours from now and `hour`
         is the hour of the clock: 0, 6, 12 or 18. Midnight is labelled with the day that
-        starts there, the others with their time as the display's clock writes it. A chart
-        that starts on a mark has none for it: a mark shows a point partway along.
+        starts there and its date ("Tue 1"), the others with their time as the display's
+        clock writes it. A chart that starts on a mark has none for it: a mark shows a
+        point partway along.
         """
+        def label(hour):
+            if hour["hour"] != 0:
+                return hour.get("time", "")
+            return " ".join(str(part) for part in (hour.get("day"), hour.get("day_of_month")) if part)
+
         return [
-            {"at": i, "hour": hour["hour"], "label": hour.get("day" if hour["hour"] == 0 else "time", "")}
+            {"at": i, "hour": hour["hour"], "label": label(hour)}
             for i, hour in enumerate(hourly)
             if i > 0 and isinstance(hour.get("hour"), int) and hour["hour"] % CHART_SLICE_HOURS == 0
         ]
@@ -1200,6 +1206,7 @@ class Weather(BasePlugin):
             hourly.append({
                 "time": self._format_time(dt, time_format, hour_only=True),
                 "day": dt.strftime("%a"),
+                "day_of_month": dt.day,
                 "hour": dt.hour,
                 "temperature": int(hour.get("temp")),
                 "wind_speed": self._hourly_wind(hour.get("wind_speed"), wind_factor),
@@ -1414,6 +1421,7 @@ class Weather(BasePlugin):
             return {
                 "time": self._format_time(dt, time_format, True),
                 "day": dt.strftime("%a"),
+                "day_of_month": dt.day,
                 "hour": dt.hour,
                 "temperature": int(temperatures[i] + temp_offset) if i < len(temperatures) else 0,
                 "wind_speed": self._hourly_wind(wind_speeds[i] if i < len(wind_speeds) else None),

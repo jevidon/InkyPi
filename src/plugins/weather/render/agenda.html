@@ -516,14 +516,18 @@ document.addEventListener("DOMContentLoaded", function () {
   const showRain      = {{ 'true' if plugin_settings.displayRain == "true" else 'false' }};
   const isNum         = v => typeof v === 'number';
 
-  // Room around the plot. The hazard flags sit in rows under its floor, down to the chart's
-  // bottom edge. The temperature line keeps clear of the plot's top and bottom so its highs and
-  // lows can be written beside it. The chart carries no weather icons: the day cards have them.
+  // Room around the plot. Under its floor come the times of the six-hour marks, each on a tick,
+  // then the hazard flags in rows, down to the chart's bottom edge. The temperature line keeps
+  // clear of the plot's top and bottom so its highs and lows can be written beside it. The chart
+  // carries no weather icons: the day cards have them.
   const FLAG_H = 24, FLAG_GAP = 5, FLAG_TOP = 6, FLAG_TEXT = 17, FLAG_ROWS_MAX = 3;
   const TOP_ROOM = 32, BOTTOM_ROOM = 26;
   const flagsHeight = rows => rows ? FLAG_TOP + rows * (FLAG_H + FLAG_GAP) - FLAG_GAP : 0;
+  const TICK_LENGTH = 7, TICK_WIDTH = 2, LABEL_SIZE = 16;
+  // From the floor: the tick and a gap, the label's figures, then space before the flags.
+  const LABEL_BASELINE = 24, LABEL_ROOM = 30;
   const roomAbove = 12;
-  const roomBelow = rows => flagsHeight(rows) + 2;
+  const roomBelow = rows => LABEL_ROOM + flagsHeight(rows) + 2;
   // The shading after each midnight: this strong at the line, and gone this many pixels on.
   const SHADE_STRENGTH = 0.12, SHADE_REACH = 60;
 
@@ -701,9 +705,10 @@ document.addEventListener("DOMContentLoaded", function () {
       ctx.save();
       ctx.setLineDash([]);
 
-      // The six-hour marks. Midnight gets a thin rule down the plot with the new day named at
-      // its top, and a shade that fades away after it to set the days apart. Noon gets a dotted
-      // rule and its time. 06:00 and 18:00 get their time alone, centred on the hour.
+      // The six-hour marks. Each has a tick under the plot's floor with its label centred below
+      // it: the day and date at midnight, the time at the others. Midnight also gets a thin rule
+      // down the plot and a shade that fades away after it to set the days apart, and noon a
+      // dotted rule. 06:00 and 18:00 have no rule.
       const xAt = hour => Math.round(xs[0] + hour / stepHours * (xs[1] - xs[0]));
       slices.filter(slice => slice.hour === 0).forEach(slice => {
         const x = xAt(slice.at), reach = Math.min(SHADE_REACH, area.right - x);
@@ -715,22 +720,22 @@ document.addEventListener("DOMContentLoaded", function () {
         ctx.fillRect(x, area.top, reach, area.bottom - area.top);
       });
       slices.forEach(slice => {
-        const x = xAt(slice.at) + 0.5, midnight = slice.hour === 0, ruled = midnight || slice.hour === 12;
-        if (ruled) {
-          ctx.strokeStyle = ink;
+        const x = xAt(slice.at), midnight = slice.hour === 0;
+        ctx.strokeStyle = ink;
+        if (midnight || slice.hour === 12) {
           ctx.lineWidth = 1;
           ctx.setLineDash(midnight ? [] : [2, 5]);
-          ctx.beginPath(); ctx.moveTo(x, area.top); ctx.lineTo(x, area.bottom); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x + 0.5, area.top); ctx.lineTo(x + 0.5, area.bottom); ctx.stroke();
           ctx.setLineDash([]);
         }
-        const style = { size: 16, weight: midnight ? 600 : 500, halo: true };
+        ctx.lineWidth = TICK_WIDTH;
+        ctx.beginPath(); ctx.moveTo(x, area.bottom); ctx.lineTo(x, area.bottom + TICK_LENGTH); ctx.stroke();
+        const style = { size: LABEL_SIZE, weight: midnight ? 600 : 400, align: 'center' };
         ctx.font = `${style.weight} ${style.size}px Jost`;
-        const width = ctx.measureText(slice.label).width;
-        // Beside its rule, or centred on the hour where there is no rule. Left out where it would be cut off.
-        const left = ruled ? x + 7 : x - width / 2;
-        if (left < area.left || left + width > area.right) return;
-        boxes.push([left - (ruled ? 9 : 4), area.top, left + width + 4, area.top + 22]);
-        text(slice.label, left, area.top + 16, style);
+        const half = ctx.measureText(slice.label).width / 2;
+        // Left out where the chart's edge would cut it off.
+        if (x - half < 2 || x + half > chart.width - 2) return;
+        text(slice.label, x, area.bottom + LABEL_BASELINE, style);
       });
 
       // Rain: one total per wet spell, over its tallest bar.
@@ -758,7 +763,6 @@ document.addEventListener("DOMContentLoaded", function () {
         const cx = clamp(px, xLow + width / 2, area.right - width / 2);
         const up = { x: cx, y: py - 12, align: 'center' }, down = { x: cx, y: py + size + 6, align: 'center' };
         const first = above ? up : down;
-        // The two before the last step clear of a time written at the top of the plot.
         return [first, { x: px - 11, y: py + 7, align: 'right' }, { x: px + 11, y: py + 7, align: 'left' }, above ? down : up,
           { x: cx, y: py + size + 30, align: 'center' }, { x: px - 11, y: py + 31, align: 'right' },
           { ...first, y: clamp(first.y, area.top + size, area.bottom) }];
@@ -786,10 +790,10 @@ document.addEventListener("DOMContentLoaded", function () {
       });
       marks.forEach(mark => place(mark.label, { size: mark.size, weight: 600 }, spotsAt(mark.x, mark.y, mark.size, mark.above)));
 
-      // Hazard flags under the plot's floor: a block across the hours each covers. Every block
+      // Hazard flags under the times: a block across the hours each covers. Every block
       // first, so a name never ends up under a later block.
       if (flagLayout) {
-        const rowY = flag => area.bottom + FLAG_TOP + flag.row * (FLAG_H + FLAG_GAP);
+        const rowY = flag => area.bottom + LABEL_ROOM + FLAG_TOP + flag.row * (FLAG_H + FLAG_GAP);
         const styleOf = flag => flagStyle[flag.kind] || { fill: FLAG_GREY, name: ink };
         flagLayout.placed.forEach(flag => {
           ctx.fillStyle = styleOf(flag).fill;
@@ -881,7 +885,7 @@ document.addEventListener("DOMContentLoaded", function () {
       maintainAspectRatio: false,
       scales: {
         x: {
-          // No times under the plot: the overlay writes them at the six-hour marks.
+          // Chart.js writes no times: the overlay writes them at the six-hour marks.
           ticks: { display: false },
           grid: { tickLength: 0, display: false },
           offset: false
@@ -956,8 +960,9 @@ document.addEventListener("DOMContentLoaded", function () {
   const precipTop    = chart.scales['y1'].getPixelForValue(y1Max);
   const precipBottom = chart.scales['y1'].getPixelForValue(0);
   const precipGradient = ctx.createLinearGradient(0, precipTop, 0, precipBottom);
-  precipGradient.addColorStop(0, 'rgba(26, 111, 176, 0.8)');
-  precipGradient.addColorStop(1, 'rgba(194, 223, 246, 0.15)');
+  // Dense enough to stay blue on the panel, where a pale tint breaks into scattered dots.
+  precipGradient.addColorStop(0, 'rgba(26, 111, 176, 0.97)');
+  precipGradient.addColorStop(1, 'rgba(26, 111, 176, 0.55)');
   chart.data.datasets[1].backgroundColor = precipGradient;
 
   const uvTop    = chart.scales['y2'].getPixelForValue(11);

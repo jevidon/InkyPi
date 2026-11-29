@@ -99,10 +99,15 @@ class TestChartSlices:
             (2, 0), (8, 6), (14, 12), (20, 18), (26, 0), (32, 6), (38, 12), (44, 18),
         ]
 
-    def test_midnight_names_the_day_it_starts_and_the_others_their_time(self):
+    def test_midnight_names_the_day_and_date_it_starts_and_the_others_their_time(self):
         hourly = _hours(_open_meteo_hourly(60, start="2026-11-27T22:00"))
 
-        assert [m["label"] for m in Weather._chart_slices(hourly[:24])] == ["Sat", "6 AM", "12 PM", "6 PM"]
+        assert [m["label"] for m in Weather._chart_slices(hourly[:24])] == ["Sat 28", "6 AM", "12 PM", "6 PM"]
+
+    def test_midnight_without_a_date_names_the_day_alone(self):
+        assert Weather._chart_slices([{"hour": 23, "day": "Fri"}, {"hour": 0, "day": "Sat"}]) == [
+            {"at": 1, "hour": 0, "label": "Sat"},
+        ]
 
     def test_times_follow_the_24_hour_clock(self):
         plugin = _plugin()
@@ -110,7 +115,7 @@ class TestChartSlices:
             hourly = plugin._parse_open_meteo_hourly(
                 _open_meteo_hourly(30, start="2026-11-27T22:00"), "metric", TZ, "24h", [], [])
 
-        assert [m["label"] for m in Weather._chart_slices(hourly[:24])] == ["Sat", "06:00", "12:00", "18:00"]
+        assert [m["label"] for m in Weather._chart_slices(hourly[:24])] == ["Sat 28", "06:00", "12:00", "18:00"]
 
     def test_a_chart_that_starts_on_a_mark_has_none_there(self):
         hourly = _hours(_open_meteo_hourly(30, start="2026-11-28T00:00"))
@@ -125,7 +130,7 @@ class TestChartSlices:
         marks = _template_params(40)["chart_slices"]
 
         assert marks == [
-            {"at": 2, "hour": 18, "label": "6 PM"}, {"at": 8, "hour": 0, "label": "Sat"},
+            {"at": 2, "hour": 18, "label": "6 PM"}, {"at": 8, "hour": 0, "label": "Sat 28"},
             {"at": 14, "hour": 6, "label": "6 AM"}, {"at": 20, "hour": 12, "label": "12 PM"},
         ]
 

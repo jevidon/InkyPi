@@ -78,6 +78,21 @@ class TestChartHoursSetting:
 
         assert tuple(int(v) for v in re.findall(r'value="(\d+)"', select)) == CHART_HOURS_CHOICES
 
+    def test_uv_switch_is_on_by_default_and_only_applies_to_the_agenda(self):
+        with open(SETTINGS_PAGE, encoding="utf-8") as page:
+            settings = page.read()
+        row = re.search(
+            r'<div class="ws-row" data-layout="agenda">\s*<div class="ws-row-text">\s*'
+            r'<label for="displayGraphUV".*?</div>\s*<div class="ws-row-control">.*?</div>',
+            settings, re.S,
+        )
+
+        assert row is not None
+        assert 'id="displayGraphUV" data-setting="displayGraphUV" checked' in row.group(0)
+        assert 'displayGraphUV' not in re.search(
+            r'const SWITCHES_OFF_WHEN_MISSING = new Set\(\[.*?\]\);', settings, re.S,
+        ).group(0)
+
 
 class TestChartPoints:
 
@@ -232,8 +247,9 @@ class TestAgendaChartTemplate:
          "uv_index": 0, "wind_speed": 15, "wind_gust": 25, "icon": "icons/01n.png"},
     ]
 
-    def _render(self):
+    def _render(self, **plugin_settings):
         settings = {"displayGraph": "true", "textColor": "#000000", "backgroundColor": "#ffffff"}
+        settings.update(plugin_settings)
         return _plugin().env.get_template("agenda.html").render(
             plugin_settings=settings, units="metric", current_temperature="10", hourly_chart=self.POINTS,
         )
@@ -254,6 +270,33 @@ class TestAgendaChartTemplate:
         assert "xAxisID: 'xBars'" in html
         # Grouped bars would share each slot with the lines' axis and draw at half width.
         assert "grouped: false" in html
+
+    @pytest.mark.parametrize("settings", [{}, {"displayGraphUV": "true"}])
+    def test_uv_layer_is_drawn_by_default_or_when_enabled(self, settings):
+        html = self._render(**settings)
+
+        assert "const uvIndex       = [1, 0, 0];" in html
+        assert "label: 'UV Index'" in html
+        assert "const uvTop    = chart.scales['y2']" in html
+        assert "chart.data.datasets[2].backgroundColor = uvGradient;" in html
+
+    def test_disabling_uv_removes_only_the_hourly_uv_layer(self):
+        html = self._render(displayGraphUV="false", displayGraphWind="true", displayRain="true",
+                            displayGraphIcons="true")
+        hourly = html.split("const canvas = document.getElementById('hourlyTemperatureChart');", 1)[1]
+
+        assert "label: 'UV Index'" not in hourly
+        assert "uvIndex" not in hourly
+        assert "y2:" not in hourly
+        assert "uvGradient" not in hourly
+        assert "label: 'Hourly Temperature'" in hourly
+        assert "label: 'Hourly Temperature Line'" in hourly
+        assert "label: 'Precipitation Amount'" in hourly
+        assert 'const showWind = "true" === "true"' in hourly
+        assert "annotationRain: { precipitationData: rain }" in hourly
+        assert "id: 'chartIcons'" in hourly
+        # The day cards keep their own UV layer.
+        assert "data: day.uv || [], yAxisID: 'y2'" in html
 
 
 class TestClassicChartTemplate:

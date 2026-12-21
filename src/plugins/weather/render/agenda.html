@@ -457,6 +457,8 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   {% if plugin_settings.displayGraph == "true" %}
+  {# Missing on existing instances: UV was always visible before this setting. #}
+  {% set show_uv = plugin_settings.displayGraphUV | default("true") == "true" %}
   const canvas = document.getElementById('hourlyTemperatureChart');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -467,7 +469,9 @@ document.addEventListener("DOMContentLoaded", function () {
   const days          = [{% for h in hourly_chart %}"{{ h.day }}"{% if not loop.last %}, {% endif %}{% endfor %}];
   const temperatures  = [{% for h in hourly_chart %}{{ h.temperature }}{% if not loop.last %}, {% endif %}{% endfor %}];
   const rain          = [{% for h in hourly_chart[:-1] %}{{ h.rain or 0 }}{% if not loop.last %}, {% endif %}{% endfor %}];
+  {% if show_uv %}
   const uvIndex       = [{% for h in hourly_chart %}{{ h.uv_index or 0 }}{% if not loop.last %}, {% endif %}{% endfor %}];
+  {% endif %}
   const windRaw       = [{% for h in hourly_chart %}{{ h.wind_speed if h.wind_speed is number else 'null' }}{% if not loop.last %}, {% endif %}{% endfor %}];
   const gustRaw       = [{% for h in hourly_chart %}{{ h.wind_gust if h.wind_gust is number else 'null' }}{% if not loop.last %}, {% endif %}{% endfor %}];
   const iconPaths     = [{% for h in hourly_chart %}"{{ h.icon | replace('\\', '/') }}"{% if not loop.last %}, {% endif %}{% endfor %}];
@@ -662,6 +666,7 @@ document.addEventListener("DOMContentLoaded", function () {
           categoryPercentage: 1.0,
           fill: true,
         },
+        {% if show_uv %}
         {
           type: 'line',
           label: 'UV Index',
@@ -674,6 +679,7 @@ document.addEventListener("DOMContentLoaded", function () {
           fill: true,
           tension: 0.4,
         },
+        {% endif %}
         {
           // The temperature line, over the UV hump and under the wind lines.
           type: 'line',
@@ -753,6 +759,7 @@ document.addEventListener("DOMContentLoaded", function () {
           min: 0,
           max: y1Max,
         },
+        {% if show_uv %}
         y2: {
           position: 'left',
           grid: { display: false },
@@ -763,6 +770,7 @@ document.addEventListener("DOMContentLoaded", function () {
           min: 0,
           max: 11,
         },
+        {% endif %}
         ...(!showWind ? {} : {
           // Hidden scale for the wind lines; it takes no room, so the plot keeps its full width.
           yw: {
@@ -799,6 +807,7 @@ document.addEventListener("DOMContentLoaded", function () {
   precipGradient.addColorStop(1, 'rgba(194, 223, 246, 0.15)');
   chart.data.datasets[1].backgroundColor = precipGradient;
 
+  {% if show_uv %}
   const uvTop    = chart.scales['y2'].getPixelForValue(11);
   const uvBottom = chart.scales['y2'].getPixelForValue(0);
   const uvGradient = ctx.createLinearGradient(0, uvTop, 0, uvBottom);
@@ -809,6 +818,7 @@ document.addEventListener("DOMContentLoaded", function () {
   uvGradient.addColorStop(9/11,   'rgba( 34, 197,  94, 0.8)');  //  2 — Low (green)
   uvGradient.addColorStop(1,      'rgba( 34, 197,  94, 0)');    //  0 — transparent
   chart.data.datasets[2].backgroundColor = uvGradient;
+  {% endif %}
 
   chart.update();
   {% endif %}

@@ -310,24 +310,32 @@ document.addEventListener("DOMContentLoaded", function () {
   function trimOverflowingAgendaDays() {
     const col = document.querySelector('.wa-agenda-col');
     if (!col) return;
-    const colBottom = col.getBoundingClientRect().bottom;
-    let anyHidden = false;
-    col.querySelectorAll('.wa-agenda-day').forEach(card => {
+    const cards = [...col.querySelectorAll('.wa-agenda-day')];
+    if (!cards.length) return;
+
+    // Give every day an equal share of the actual column, rather than reserving a
+    // fixed fraction of the viewport that may not fit after margins and the chart.
+    cards.forEach(card => {
       card.style.display = '';
       card.style.flexGrow = '';
-      if (card.getBoundingClientRect().bottom > colBottom + 0.5) {
-        card.style.display = 'none';
-        anyHidden = true;
-      }
+      card.style.minHeight = '';
+      card.classList.remove('wa-agenda-day--expanded');
     });
-    if (anyHidden) {
-      col.querySelectorAll('.wa-agenda-day').forEach(card => {
-        if (card.style.display !== 'none') {
-          card.style.flexGrow = '1';
-          card.classList.add('wa-agenda-day--expanded');
-        }
-      });
+    const colRect = col.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(col).rowGap) || 0;
+    const slot = Math.max(0, (colRect.height - gap * (cards.length - 1)) / cards.length);
+    cards.forEach(card => { card.style.minHeight = `${slot}px`; });
+
+    // A card can still grow beyond its slot to fit its real contents. Drop only
+    // the last day(s) if that makes the column overflow: always keep consecutive
+    // days starting today, and give the remaining cards the available space.
+    let visible = cards.length;
+    while (visible > 1 && cards[visible - 1].getBoundingClientRect().bottom > colRect.bottom + 0.5) {
+      cards[--visible].style.display = 'none';
+      // Expanded weather boxes have their own spacing; include it in the next fit check.
+      cards.slice(0, visible).forEach(card => card.classList.add('wa-agenda-day--expanded'));
     }
+    cards.slice(0, visible).forEach(card => { card.style.flexGrow = '1'; });
   }
   // Draws a colour at reduced strength, e.g. the text colour for lines that should recede.
   function withAlpha(color, alpha) {
@@ -479,8 +487,8 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // Trim first: cards that remain are stretched, and each chart takes its card's final size.
-  requestAnimationFrame(() => {
+  // Measure with the final font metrics, then draw the charts at their cards' final size.
+  document.fonts.ready.then(() => {
     trimOverflowingAgendaDays();
     drawDayCharts();
   });

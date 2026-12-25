@@ -325,7 +325,7 @@
   align-items: stretch;
   gap: 0.4vw;
   width: 100%;
-  min-height: 14dvh;
+  /* The card gets its minimum height from the available agenda column. */
   flex: 1;
 }
 
